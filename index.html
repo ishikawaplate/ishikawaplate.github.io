@@ -52,6 +52,29 @@
   .bar { display:flex; justify-content:flex-end; margin:-10px 0 4px; }
   .logout { background:none; border:1px solid #ddd0f0; border-radius:8px; padding:6px 12px; font-size:12px; color:#6b3fa0; cursor:pointer; font-family:inherit; }
   .logout:hover { background:#fff; }
+  .bar { gap:8px; }
+  .yb-open { background:#6b3fa0; color:#fff; border:none; border-radius:8px; padding:6px 14px; font-size:12px; font-weight:700; cursor:pointer; font-family:inherit; }
+  .yb-open:hover { background:#5a3388; }
+  .ov { position:fixed; inset:0; background:rgba(30,20,50,.45); display:flex; align-items:flex-start; justify-content:center; padding:24px 12px; overflow-y:auto; z-index:50; }
+  .ov[hidden] { display:none; }
+  .yb { background:#fff; border-radius:16px; padding:22px; width:100%; max-width:560px; box-shadow:0 10px 30px rgba(0,0,0,.2); }
+  .yb h2 { margin:0 0 4px; font-size:17px; color:#2d3748; }
+  .yb .note { font-size:12px; color:#7c6f8f; line-height:1.6; margin-bottom:6px; }
+  .yb label { display:block; font-size:13px; font-weight:700; color:#4a4060; margin:14px 0 5px; }
+  .yb label .req { color:#b91c1c; font-weight:600; font-size:11px; margin-left:4px; }
+  .yb input, .yb select, .yb textarea { width:100%; border:1px solid #cbbfe0; border-radius:10px; padding:10px 12px; font-size:16px; font-family:inherit; background:#fff; }
+  .yb textarea { resize:vertical; min-height:120px; line-height:1.6; }
+  .yb input:focus, .yb select:focus, .yb textarea:focus { outline:none; border-color:#6b3fa0; box-shadow:0 0 0 3px rgba(107,63,160,.15); }
+  .ghost { background:#fff; color:#6b3fa0; border:1px solid #cbbfe0; border-radius:10px; padding:9px 14px; font-size:14px; cursor:pointer; font-family:inherit; }
+  .ghost:hover { background:#f6f1fc; }
+  .thumbs { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; }
+  .thumbs div { position:relative; }
+  .thumbs img { width:96px; height:72px; object-fit:cover; border:1px solid #e4dcf0; border-radius:8px; display:block; }
+  .thumbs button { position:absolute; top:-8px; right:-8px; width:24px; height:24px; border-radius:99px; border:1px solid #cbbfe0; background:#fff; color:#6b3fa0; cursor:pointer; line-height:1; }
+  .yb-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:20px; }
+  .yb-actions .btn { width:auto; margin:0; padding:10px 22px; }
+  .toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#2d2540; color:#fff; padding:11px 18px; border-radius:10px; font-size:13px; z-index:60; max-width:90%; }
+  .toast[hidden] { display:none; }
   footer { margin-top:34px; font-size:11px; color:#9a8bb0; text-align:center; line-height:1.8; }
 </style>
 </head>
@@ -87,10 +110,33 @@
     <div class="err" id="err" role="alert"></div>
   </form>
   <div id="main" hidden>
-    <div class="bar"><button class="logout" id="logout" type="button">ログアウト</button></div>
+    <div class="bar"><button class="yb-open" id="ybOpen" type="button">要望を送る</button><button class="logout" id="logout" type="button">ログアウト</button></div>
     <div id="apps"></div>
   </div>
   <p class="msg" id="wait">読み込み中…</p>
+
+  <div class="ov" id="ybOv" hidden>
+    <form class="yb" id="ybForm" role="dialog" aria-modal="true" aria-labelledby="ybTitle">
+      <h2 id="ybTitle">システムへの要望を送る</h2>
+      <div class="note">使いにくい点・直してほしい点・あったら便利なアプリなど、何でもお送りください。スクリーンショットを付けると伝わりやすくなります。</div>
+      <label for="ybName">お名前<span class="req">必須</span></label>
+      <input id="ybName" maxlength="50" placeholder="例: 山口" autocomplete="name">
+      <label for="ybTarget">どのアプリについて</label>
+      <select id="ybTarget"></select>
+      <label for="ybContent">要望の内容</label>
+      <textarea id="ybContent" maxlength="5000" placeholder="例: 在庫管理の画面で、品番から直接発注できるようにしてほしい"></textarea>
+      <label>画像（任意・5枚まで）</label>
+      <div class="note">「画像を選ぶ」から追加するか、スクリーンショットを撮ってこの画面で Ctrl+V を押すと貼り付けられます。</div>
+      <input type="file" id="ybFile" accept="image/*" multiple hidden>
+      <button class="ghost" type="button" id="ybPick">画像を選ぶ</button>
+      <div class="thumbs" id="ybThumbs"></div>
+      <div class="yb-actions">
+        <button class="ghost" type="button" id="ybCancel">キャンセル</button>
+        <button class="btn" type="submit" id="ybSend">送信する</button>
+      </div>
+    </form>
+  </div>
+  <div class="toast" id="toast" role="status" hidden></div>
 
   <footer>
     株式会社石川プレート ／ 社内専用ページ<br>
@@ -120,7 +166,9 @@
       ? '<div class="app soon" aria-disabled="true">' + icon + body + '</div>'
       : '<a class="app" href="' + esc(safeUrl(a.url)) + '">' + icon + body + '<div class="arrow">›</div></a>';
   };
+  let lastSections = [];
   const showApps = sections => {
+    lastSections = sections || [];
     $('apps').innerHTML = (sections || []).map(s =>
       '<h2>' + esc(s.name) + '</h2><div class="grid">' + (s.apps || []).map(card).join('') + '</div>'
     ).join('') || '<p class="msg">表示できるアプリがありません。</p>';
@@ -152,6 +200,75 @@
     if (token) api({ action: 'logout', token }).catch(() => {});
     $('apps').innerHTML = '';
     showLogin('ログアウトしました');
+  });
+
+  // ---- 要望を送る ----
+  const yb = { images: [] };
+  const toast = msg => { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast.tm); toast.tm = setTimeout(() => { t.hidden = true; }, 3500); };
+  const shrink = file => new Promise((resolve, reject) => {
+    const fr = new FileReader();
+    fr.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const sc = Math.min(1, 1600 / Math.max(img.width, img.height));
+        const c = document.createElement('canvas'); c.width = Math.round(img.width * sc); c.height = Math.round(img.height * sc);
+        const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+        resolve(c.toDataURL('image/jpeg', 0.82));
+      };
+      img.onerror = reject; img.src = fr.result;
+    };
+    fr.onerror = reject; fr.readAsDataURL(file);
+  });
+  const renderThumbs = () => {
+    $('ybThumbs').innerHTML = yb.images.map((d, i) => '<div><img src="' + d + '" alt="添付画像' + (i + 1) + '"><button type="button" data-i="' + i + '" aria-label="画像を削除">×</button></div>').join('');
+  };
+  const addFiles = async files => {
+    for (const f of files) {
+      if (!/^image\//.test(f.type)) continue;
+      if (yb.images.length >= 5) { toast('画像は5枚までです'); break; }
+      try { yb.images.push(await shrink(f)); } catch (e) { toast('画像を読み込めませんでした'); }
+    }
+    renderThumbs();
+  };
+  const onPaste = e => {
+    const files = [...((e.clipboardData && e.clipboardData.items) || [])].filter(it => it.type.indexOf('image/') === 0).map(it => it.getAsFile()).filter(Boolean);
+    if (files.length) { e.preventDefault(); addFiles(files); }
+  };
+  const openYb = () => {
+    const names = [];
+    lastSections.forEach(s => (s.apps || []).forEach(a => { if (a.name && names.indexOf(a.name) < 0) names.push(a.name); }));
+    $('ybTarget').innerHTML = ['プレハブ全体'].concat(names, ['新しいアプリの希望', 'その他']).map(n => '<option>' + esc(n) + '</option>').join('');
+    let saved = ''; try { saved = localStorage.getItem('plateHubName') || ''; } catch (e) {}
+    $('ybName').value = saved; $('ybContent').value = ''; yb.images = []; renderThumbs();
+    $('ybOv').hidden = false;
+    document.addEventListener('paste', onPaste);
+    (saved ? $('ybContent') : $('ybName')).focus();
+  };
+  const closeYb = () => { $('ybOv').hidden = true; document.removeEventListener('paste', onPaste); };
+
+  $('ybOpen').addEventListener('click', openYb);
+  $('ybCancel').addEventListener('click', closeYb);
+  $('ybOv').addEventListener('click', e => { if (e.target === $('ybOv')) closeYb(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('ybOv').hidden) closeYb(); });
+  $('ybPick').addEventListener('click', () => $('ybFile').click());
+  $('ybFile').addEventListener('change', e => { addFiles([...e.target.files]); e.target.value = ''; });
+  $('ybThumbs').addEventListener('click', e => { const b = e.target.closest('button[data-i]'); if (b) { yb.images.splice(Number(b.dataset.i), 1); renderThumbs(); } });
+  $('ybForm').addEventListener('submit', ev => {
+    ev.preventDefault();
+    const name = $('ybName').value.trim(), content = $('ybContent').value.trim();
+    if (!name) { toast('お名前を入力してください'); $('ybName').focus(); return; }
+    if (!content && !yb.images.length) { toast('要望の内容を入力してください'); $('ybContent').focus(); return; }
+    const btn = $('ybSend'); if (btn.disabled) return;
+    btn.disabled = true; btn.textContent = '送信中…';
+    try { localStorage.setItem('plateHubName', name); } catch (e) {}
+    api({ action: 'youbou', token: store.get(), name, target: $('ybTarget').value, content, images: yb.images })
+      .then(r => {
+        if (r.ok) { closeYb(); toast('要望を送信しました。ありがとうございます！'); }
+        else if (r.expired) { closeYb(); store.set(''); showLogin(r.error); }
+        else toast(r.error || '送信できませんでした');
+      })
+      .catch(() => toast('通信に失敗しました。少し待ってからもう一度お試しください。'))
+      .finally(() => { btn.disabled = false; btn.textContent = '送信する'; });
   });
 
   const token = store.get();
