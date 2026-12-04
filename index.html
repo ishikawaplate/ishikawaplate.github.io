@@ -40,6 +40,18 @@
   .pill-genba { background:#fef3c7; color:#b45309; }
   .msg { font-size:13px; color:#7c6f8f; padding:20px 0; }
   .pill-red { background:#fee2e2; color:#b91c1c; }
+  .login { background:#fff; border:1px solid #ddd0f0; border-radius:16px; padding:26px 22px; max-width:420px; margin:10px auto 0; box-shadow:0 2px 10px rgba(107,63,160,.08); }
+  .login h2 { margin:0 0 6px; font-size:16px; color:#2d3748; }
+  .login p { font-size:12px; color:#7c6f8f; margin-bottom:14px; line-height:1.6; }
+  .login input { width:100%; border:1px solid #cbbfe0; border-radius:10px; padding:12px; font-size:16px; font-family:inherit; }
+  .login input:focus { outline:none; border-color:#6b3fa0; box-shadow:0 0 0 3px rgba(107,63,160,.15); }
+  .btn { display:block; width:100%; margin-top:12px; border:none; border-radius:10px; padding:12px; font-size:15px; font-weight:700; background:#6b3fa0; color:#fff; cursor:pointer; font-family:inherit; }
+  .btn:hover { background:#5a3388; }
+  .btn:disabled { background:#c4b5dc; cursor:wait; }
+  .err { color:#b91c1c; font-size:13px; margin-top:10px; min-height:1em; }
+  .bar { display:flex; justify-content:flex-end; margin:-10px 0 4px; }
+  .logout { background:none; border:1px solid #ddd0f0; border-radius:8px; padding:6px 12px; font-size:12px; color:#6b3fa0; cursor:pointer; font-family:inherit; }
+  .logout:hover { background:#fff; }
   footer { margin-top:34px; font-size:11px; color:#9a8bb0; text-align:center; line-height:1.8; }
 </style>
 </head>
@@ -66,7 +78,19 @@
     </div>
   </header>
 
-  <div id="apps"><p class="msg">読み込み中…</p></div>
+  <form class="login" id="login" hidden>
+    <h2>パスコードを入力</h2>
+    <p>社内の方だけが使えるページです。パスコードは管理者にお問い合わせください。</p>
+    <label for="pass" style="position:absolute;left:-9999px">パスコード</label>
+    <input id="pass" type="password" autocomplete="current-password" placeholder="パスコード" required>
+    <button class="btn" id="go" type="submit">入る</button>
+    <div class="err" id="err" role="alert"></div>
+  </form>
+  <div id="main" hidden>
+    <div class="bar"><button class="logout" id="logout" type="button">ログアウト</button></div>
+    <div id="apps"></div>
+  </div>
+  <p class="msg" id="wait">読み込み中…</p>
 
   <footer>
     株式会社石川プレート ／ 社内専用ページ<br>
@@ -75,27 +99,69 @@
 </div>
 <script>
 {
+  const GAS_URL = 'https://script.google.com/macros/s/AKfycbwFChLI-QqcfEzn9pe4vosKkGoOCt1GGnmP73MkizCDP8SPnlfXUyiK8b8Jr4nUWzR1/exec';
+  const KEY = 'plateHubToken';
+  const $ = id => document.getElementById(id);
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const safeColor = c => /^#[0-9a-fA-F]{3,8}$/.test(c || '') ? c : '#6b3fa0';
   const safeUrl = u => /^https:\/\//.test(u || '') ? u : '';
+  const store = {
+    get() { try { return sessionStorage.getItem(KEY) || ''; } catch (e) { return ''; } },
+    set(v) { try { v ? sessionStorage.setItem(KEY, v) : sessionStorage.removeItem(KEY); } catch (e) {} }
+  };
+  const api = body => fetch(GAS_URL, { method: 'POST', body: JSON.stringify(body) }).then(r => r.json());
+
   const card = a => {
     const soon = a.status === 'soon' || !safeUrl(a.url);
-    const icon = '<div class="icon" style="background:' + (soon ? '#cbd5e0' : safeColor(a.color)) + '">' + esc((a.icon || a.name || '?').slice(0,1)) + '</div>';
+    const icon = '<div class="icon" style="background:' + (soon ? '#cbd5e0' : safeColor(a.color)) + '">' + esc((a.icon || a.name || '?').slice(0, 1)) + '</div>';
     const pill = soon ? '<span class="pill">近日公開</span>' : (a.badge ? '<span class="pill pill-genba">' + esc(a.badge) + '</span>' : '');
     const body = '<div class="app-main"><h3>' + esc(a.name) + pill + '</h3><p>' + esc(a.desc) + '</p></div>';
     return soon
       ? '<div class="app soon" aria-disabled="true">' + icon + body + '</div>'
       : '<a class="app" href="' + esc(safeUrl(a.url)) + '">' + icon + body + '<div class="arrow">›</div></a>';
   };
-  const box = document.getElementById('apps');
-  fetch('apps.json?t=' + Date.now(), { cache: 'no-store' })
-    .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
-    .then(d => {
-      box.innerHTML = (d.sections || []).map(s =>
-        '<h2>' + esc(s.name) + '</h2><div class="grid">' + (s.apps || []).filter(a => !a.hidden).map(card).join('') + '</div>'
-      ).join('');
-    })
-    .catch(e => { box.innerHTML = '<p class="msg">アプリ一覧を読み込めませんでした（' + esc(e.message) + '）。少し待ってから再読み込みしてください。</p>'; });
+  const showApps = sections => {
+    $('apps').innerHTML = (sections || []).map(s =>
+      '<h2>' + esc(s.name) + '</h2><div class="grid">' + (s.apps || []).map(card).join('') + '</div>'
+    ).join('') || '<p class="msg">表示できるアプリがありません。</p>';
+    $('wait').hidden = true; $('login').hidden = true; $('main').hidden = false;
+  };
+  const showLogin = msg => {
+    $('wait').hidden = true; $('main').hidden = true; $('login').hidden = false;
+    $('err').textContent = msg || '';
+    $('pass').value = ''; $('pass').focus();
+  };
+
+  $('login').addEventListener('submit', ev => {
+    ev.preventDefault();
+    const pass = $('pass').value;
+    if (!pass) return;
+    $('go').disabled = true; $('go').textContent = '確認中…'; $('err').textContent = '';
+    api({ action: 'login', pass })
+      .then(r => {
+        if (r.ok) { store.set(r.token); showApps(r.sections); }
+        else { showLogin(r.error || '入れませんでした'); }
+      })
+      .catch(() => showLogin('通信に失敗しました。少し待ってからもう一度お試しください。'))
+      .finally(() => { $('go').disabled = false; $('go').textContent = '入る'; });
+  });
+
+  $('logout').addEventListener('click', () => {
+    const token = store.get();
+    store.set('');
+    if (token) api({ action: 'logout', token }).catch(() => {});
+    $('apps').innerHTML = '';
+    showLogin('ログアウトしました');
+  });
+
+  const token = store.get();
+  if (token) {
+    api({ action: 'apps', token })
+      .then(r => { if (r.ok) showApps(r.sections); else { store.set(''); showLogin(r.error); } })
+      .catch(() => showLogin('通信に失敗しました。再読み込みしてください。'));
+  } else {
+    showLogin('');
+  }
 }
 </script>
 </body>
