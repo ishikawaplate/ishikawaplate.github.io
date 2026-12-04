@@ -38,6 +38,8 @@
   .soon { opacity:.75; cursor:default; }
   .pill { display:inline-block; font-size:10px; font-weight:700; padding:1px 8px; border-radius:99px; background:#e2e8f0; color:#64748b; margin-left:6px; vertical-align:2px; }
   .pill-genba { background:#fef3c7; color:#b45309; }
+  .msg { font-size:13px; color:#7c6f8f; padding:20px 0; }
+  .pill-red { background:#fee2e2; color:#b91c1c; }
   footer { margin-top:34px; font-size:11px; color:#9a8bb0; text-align:center; line-height:1.8; }
 </style>
 </head>
@@ -64,53 +66,37 @@
     </div>
   </header>
 
-  <h2>購買・発注</h2>
-  <div class="grid">
-    <a class="app" href="https://ishikawaplate.github.io/mitsumori/">
-      <div class="icon c-mitsu">見</div>
-      <div class="app-main">
-        <h3>見積もりシステム</h3>
-        <p>見積依頼・発注・納期管理・入荷消込（事務所）</p>
-      </div>
-      <div class="arrow">›</div>
-    </a>
-    <a class="app" href="https://ishikawaplate.github.io/mitsumori/?genba=1">
-      <div class="icon c-genba">現</div>
-      <div class="app-main">
-        <h3>現場発注<span class="pill pill-genba">現場</span></h3>
-        <p>材料の発注申請・申請状況・入荷確認</p>
-      </div>
-      <div class="arrow">›</div>
-    </a>
-  </div>
-
-  <h2>在庫</h2>
-  <div class="grid">
-    <a class="app" href="https://ishikawaplate.github.io/sozai-kanri-2/">
-      <div class="icon c-sozai">素</div>
-      <div class="app-main">
-        <h3>素材在庫管理</h3>
-        <p>素材の入庫・出庫・在庫一覧・発注情報</p>
-      </div>
-      <div class="arrow">›</div>
-    </a>
-  </div>
-
-  <h2>見積もり算出</h2>
-  <div class="grid">
-    <div class="app soon" aria-disabled="true">
-      <div class="icon c-soon">計</div>
-      <div class="app-main">
-        <h3>材料費計算・見積もり算出<span class="pill">近日公開</span></h3>
-        <p>発注履歴から材料費を計算し、見積もり金額を算出</p>
-      </div>
-    </div>
-  </div>
+  <div id="apps"><p class="msg">読み込み中…</p></div>
 
   <footer>
     株式会社石川プレート ／ 社内専用ページ<br>
     このページのURLは社外に共有しないでください
   </footer>
 </div>
+<script>
+{
+  const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const safeColor = c => /^#[0-9a-fA-F]{3,8}$/.test(c || '') ? c : '#6b3fa0';
+  const safeUrl = u => /^https:\/\//.test(u || '') ? u : '';
+  const card = a => {
+    const soon = a.status === 'soon' || !safeUrl(a.url);
+    const icon = '<div class="icon" style="background:' + (soon ? '#cbd5e0' : safeColor(a.color)) + '">' + esc((a.icon || a.name || '?').slice(0,1)) + '</div>';
+    const pill = soon ? '<span class="pill">近日公開</span>' : (a.badge ? '<span class="pill pill-genba">' + esc(a.badge) + '</span>' : '');
+    const body = '<div class="app-main"><h3>' + esc(a.name) + pill + '</h3><p>' + esc(a.desc) + '</p></div>';
+    return soon
+      ? '<div class="app soon" aria-disabled="true">' + icon + body + '</div>'
+      : '<a class="app" href="' + esc(safeUrl(a.url)) + '">' + icon + body + '<div class="arrow">›</div></a>';
+  };
+  const box = document.getElementById('apps');
+  fetch('apps.json?t=' + Date.now(), { cache: 'no-store' })
+    .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(d => {
+      box.innerHTML = (d.sections || []).map(s =>
+        '<h2>' + esc(s.name) + '</h2><div class="grid">' + (s.apps || []).filter(a => !a.hidden).map(card).join('') + '</div>'
+      ).join('');
+    })
+    .catch(e => { box.innerHTML = '<p class="msg">アプリ一覧を読み込めませんでした（' + esc(e.message) + '）。少し待ってから再読み込みしてください。</p>'; });
+}
+</script>
 </body>
 </html>
